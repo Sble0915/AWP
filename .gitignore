@@ -1,0 +1,45 @@
+# Gradle & Build outputs
+.gradle/
+.kotlin/
+build/
+**/build/
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# Local IDE / SDK configuration
+local.properties
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Signing keys, secrets, environment files
+*.jks
+*.keystore
+keystore.properties
+.env
+.env.*
+*.pem
+*.key
+*.p12
+secrets.properties
+google-services.json
+
+# Third-party assets / local workshop samples (never commit)
+samples/
+output/
+*.pkg
+*.mpkg
+*.zip
+
+# OS / temp
+.DS_Store
+Thumbs.db
+*.tmp
+*.log
