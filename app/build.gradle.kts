@@ -52,6 +52,24 @@ android {
             )
         }
     }
+
+    sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("generated/awpLicenses"))
+}
+
+val copyLegalNoticesToAssets by tasks.registering(Copy::class) {
+    from(rootProject.layout.projectDirectory.file("LICENSE"))
+    from(rootProject.layout.projectDirectory.file("LICENSES/LGPL-2.1.txt"))
+    from(rootProject.layout.projectDirectory.file("THIRD_PARTY_NOTICES.md"))
+    from(rootProject.layout.projectDirectory.file("DISCLAIMER.md"))
+    into(layout.buildDirectory.dir("generated/awpLicenses/licenses"))
+}
+
+tasks.named("preBuild").configure {
+    dependsOn(copyLegalNoticesToAssets)
+}
+
+tasks.matching { it.name.startsWith("merge") && it.name.endsWith("Assets") }.configureEach {
+    dependsOn(copyLegalNoticesToAssets)
 }
 
 dependencies {

@@ -102,10 +102,22 @@ AWP/
 │   └── assets/app_icon.png           # 앱 아이콘 (512×512)
 ├── gradle/wrapper/                   # Gradle Wrapper 8.8
 ├── gradlew / gradlew.bat
+├── LICENSES/
+│   └── LGPL-2.1.txt                  # GNU LGPL v2.1 전문 (APK 내 자동 포함)
 ├── LICENSE                           # MIT 라이선스
 ├── DISCLAIMER.md                     # 한/영 법적 고지 및 면책 조항
 └── THIRD_PARTY_NOTICES.md            # 오픈소스 고지 및 LGPL-2.1 재링크 안내
 ```
+
+---
+
+## 다운로드 (GitHub Releases)
+
+사전 빌드된 APK는 **[GitHub Releases](https://github.com/Sble0915/AWP/releases)** 페이지에서 내려받을 수 있습니다. 모든 릴리스에는 **LGPL-2.1 (`JavaSteam 1.6.0`)** 준수를 위해 다음 파일이 함께 첨부됩니다.
+- `AWP-v<version>-debug.apk` *(APK 내부 `assets/licenses/` 및 앱 설정 화면에 `LGPL-2.1.txt` · `THIRD_PARTY_NOTICES.md` 내장)*
+- `JavaSteam-1.6.0-source.tar.gz` *(미수정 업스트림 소스 아카이브)*
+- `LGPL-2.1.txt` · `THIRD_PARTY_NOTICES.md` · `DISCLAIMER.md` · `SHA256SUMS.txt`
+- 해당 릴리스 태그의 전체 AWP 소스 코드 아카이브 (GitHub 자동 제공)
 
 ---
 

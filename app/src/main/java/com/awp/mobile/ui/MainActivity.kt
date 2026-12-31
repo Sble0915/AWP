@@ -943,15 +943,71 @@ private fun SettingsScreen(
         }
 
         Card(modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            val context = LocalContext.current
+            var licenseDialogTitle by remember { mutableStateOf<String?>(null) }
+            var licenseDialogBody by remember { mutableStateOf("") }
+
+            fun openLicenseAsset(title: String, assetPath: String) {
+                licenseDialogTitle = title
+                licenseDialogBody = runCatching {
+                    context.assets.open(assetPath).bufferedReader(Charsets.UTF_8).use { it.readText() }
+                }.getOrElse {
+                    "라이선스 문서를 불러오지 못했습니다 ($assetPath): ${it.message}"
+                }
+            }
+
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("앱 정보 및 법적 고지 (v0.2.11)", fontWeight = FontWeight.SemiBold)
                 Text(
                     "• AWP는 Valve Corporation 및 Wallpaper Engine 개발사와 제휴·보증 관계가 없는 비공식 독립 프로젝트입니다.\n" +
                         "• 워크샵 콘텐츠 다운로드는 해당 앱(AppID 431960) 정품 라이선스를 보유한 본인의 Steam 계정이 필요합니다.\n" +
                         "• 변환된 파일은 개인 기기 내 호환 목적으로만 사용해야 하며, 원작자의 허락 없이 제3자에게 공유·재배포할 수 없습니다.\n" +
-                        "• 오픈소스 고지: 자체 코드 MIT License / 서드파티 JavaSteam(LGPL-2.1), LZ4, Zstd-JNI, BouncyCastle, Coil, AndroidX 사용 (상세 내역은 저장소 THIRD_PARTY_NOTICES.md 참조).",
+                        "• 오픈소스 고지: 자체 코드 MIT License / 서드파티 JavaSteam(LGPL-2.1), LZ4, Zstd-JNI, BouncyCastle, Coil, AndroidX 사용 (상세 내역은 아래 버튼 또는 저장소 THIRD_PARTY_NOTICES.md 참조).",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = { openLicenseAsset("오픈소스 라이선스 고지", "licenses/THIRD_PARTY_NOTICES.md") },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("오픈소스 고지", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    OutlinedButton(
+                        onClick = { openLicenseAsset("GNU LGPL v2.1 전문", "licenses/LGPL-2.1.txt") },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("LGPL-2.1 전문", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+
+            val currentTitle = licenseDialogTitle
+            if (currentTitle != null) {
+                AlertDialog(
+                    onDismissRequest = { licenseDialogTitle = null },
+                    title = { Text(currentTitle) },
+                    text = {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 420.dp)
+                                .verticalScroll(rememberScrollState())
+                        ) {
+                            Text(
+                                text = licenseDialogBody,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = { licenseDialogTitle = null }) {
+                            Text("닫기")
+                        }
+                    }
                 )
             }
         }
