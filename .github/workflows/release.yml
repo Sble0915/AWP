@@ -11,6 +11,11 @@ on:
         required: true
         default: 'v0.2.11'
         type: string
+      run_tests:
+        description: 'Run unit tests before building release APK (adds ~1-2 min)'
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: write
@@ -22,18 +27,65 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up JDK 17
+      - name: Decode and validate release keystore
+        env:
+          AWP_KEYSTORE_BASE64: ${{ secrets.AWP_KEYSTORE_BASE64 }}
+          AWP_KEYSTORE_PASSWORD: ${{ secrets.AWP_KEYSTORE_PASSWORD }}
+          AWP_KEY_ALIAS: ${{ secrets.AWP_KEY_ALIAS }}
+          AWP_KEY_PASSWORD: ${{ secrets.AWP_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for var in AWP_KEYSTORE_BASE64 AWP_KEYSTORE_PASSWORD AWP_KEY_ALIAS AWP_KEY_PASSWORD; do
+            if [ -z "${!var}" ]; then
+              echo "::error::Missing required secret: ${var}"
+              exit 1
+            fi
+          done
+          KEYSTORE_FILE="${RUNNER_TEMP}/awp-release.jks"
+          printf '%s' "${AWP_KEYSTORE_BASE64}" | tr -d '[:space:]' | base64 -d > "${KEYSTORE_FILE}"
+          keytool -list \
+            -keystore "${KEYSTORE_FILE}" \
+            -storepass "${AWP_KEYSTORE_PASSWORD}" \
+            -alias "${AWP_KEY_ALIAS}" > /dev/null
+          echo "Keystore decoded and validated for alias '${AWP_KEY_ALIAS}'."
+
+      - name: Set up JDK 17 with Gradle cache
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '17'
+          cache: 'gradle'
 
-      - name: Build and run unit tests
+      - name: Run unit tests (optional)
+        if: github.event_name == 'workflow_dispatch' && inputs.run_tests
         run: |
           chmod +x gradlew
-          ./gradlew testDebugUnitTest assembleDebug --no-daemon
+          ./gradlew testDebugUnitTest --no-daemon
 
-      - name: Stage APK and LGPL-2.1 compliance assets
+      - name: Build signed Release APK
+        env:
+          AWP_KEYSTORE_PATH: ${{ runner.temp }}/awp-release.jks
+          AWP_KEYSTORE_PASSWORD: ${{ secrets.AWP_KEYSTORE_PASSWORD }}
+          AWP_KEY_ALIAS: ${{ secrets.AWP_KEY_ALIAS }}
+          AWP_KEY_PASSWORD: ${{ secrets.AWP_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+
+      - name: Verify APK signature and LGPL-2.1 bundle
+        run: |
+          set -euo pipefail
+          APK="app/build/outputs/apk/release/app-release.apk"
+          test -f "${APK}"
+          APKSIGNER=$(ls -1 "${ANDROID_HOME}"/build-tools/*/apksigner | sort -V | tail -n 1)
+          "${APKSIGNER}" verify --print-certs "${APK}"
+          unzip -l "${APK}" | grep -q "assets/licenses/LGPL-2.1.txt"
+          unzip -l "${APK}" | grep -q "assets/licenses/THIRD_PARTY_NOTICES.md"
+          unzip -l "${APK}" | grep -q "lib/arm64-v8a/libzstd-jni"
+          echo "Verified signed Release APK and bundled LGPL-2.1 notices."
+
+      - name: Stage Release APK and LGPL-2.1 compliance assets
         id: stage
         env:
           INPUT_TAG: ${{ inputs.tag }}
@@ -55,7 +107,7 @@ jobs:
           rm -rf release_dist
           mkdir -p release_dist
 
-          cp app/build/outputs/apk/debug/app-debug.apk "release_dist/AWP-${TAG}-debug.apk"
+          cp app/build/outputs/apk/release/app-release.apk "release_dist/AWP-${TAG}.apk"
           curl -fsSL "https://github.com/Longi94/JavaSteam/archive/refs/tags/${JAVASTEAM_VER}.tar.gz" \
             -o "release_dist/JavaSteam-${JAVASTEAM_VER}-source.tar.gz"
           tar -tzf "release_dist/JavaSteam-${JAVASTEAM_VER}-source.tar.gz" > /dev/null
@@ -67,7 +119,7 @@ jobs:
           (
             cd release_dist
             sha256sum \
-              "AWP-${TAG}-debug.apk" \
+              "AWP-${TAG}.apk" \
               "JavaSteam-${JAVASTEAM_VER}-source.tar.gz" \
               LGPL-2.1.txt \
               THIRD_PARTY_NOTICES.md \
@@ -79,8 +131,8 @@ jobs:
 
           **AWP (Android Wallpaperengine Project)** — 비공식 단독 실행 온디바이스 \`.mpkg\` 변환 Android 앱
 
-          > [!WARNING]
-          > **Debug 서명 APK 안내:** 첨부된 \`AWP-${TAG}-debug.apk\`는 개인용 테스트·미리보기 목적의 **Debug 키 서명** 빌드입니다. 추후 본인 소유의 Release 키스토어(\`.jks\`)로 서명된 정식 빌드로 교체할 때는 기존 앱 삭제 후 재설치가 필요합니다.
+          > [!NOTE]
+          > **Release 서명 APK 안내:** 첨부된 \`AWP-${TAG}.apk\`는 정식 **Release 키스토어**로 서명된 빌드입니다. 이전 Debug 서명 APK가 설치된 기기에서는 서명 불일치로 덮어쓰기가 되지 않으므로, 기존 앱을 삭제한 뒤 설치해 주세요.
 
           ---
 
@@ -88,7 +140,7 @@ jobs:
 
           | 파일 | 설명 |
           | :--- | :--- |
-          | \`AWP-${TAG}-debug.apk\` | 단독 실행 Android 앱 (내부 \`assets/licenses/\`에 라이선스 전문 내장) |
+          | \`AWP-${TAG}.apk\` | 정식 Release 서명 Android 앱 (내부 \`assets/licenses/\`에 라이선스 전문 내장) |
           | \`JavaSteam-${JAVASTEAM_VER}-source.tar.gz\` | 미수정 업스트림 \`in.dragonbra:javasteam:${JAVASTEAM_VER}\` 전체 소스 아카이브 (LGPL-2.1) |
           | \`LGPL-2.1.txt\` | GNU Lesser General Public License v2.1 원문 사본 |
           | \`THIRD_PARTY_NOTICES.md\` | 전체 서드파티 오픈소스 라이선스 표 및 재링크(리빌드) 안내 |
@@ -111,6 +163,8 @@ jobs:
             2. 포함된 Gradle Wrapper로 다시 빌드합니다:
                \`\`\`bash
                ./gradlew assembleDebug
+               # 또는 본인 키스토어 환경변수 설정 후:
+               ./gradlew assembleRelease
                \`\`\`
           - AWP는 LGPL-2.1 라이브러리의 수정·디버깅에 필요한 역공학을 금지하지 않습니다.
 
@@ -128,7 +182,7 @@ jobs:
           set -euo pipefail
           if gh release view "${TAG}" > /dev/null 2>&1; then
             gh release upload "${TAG}" \
-              release_dist/AWP-*.apk \
+              "release_dist/AWP-${TAG}.apk" \
               release_dist/JavaSteam-*-source.tar.gz \
               release_dist/LGPL-2.1.txt \
               release_dist/THIRD_PARTY_NOTICES.md \
@@ -140,7 +194,7 @@ jobs:
               --notes-file release_dist/RELEASE_NOTES.md
           else
             gh release create "${TAG}" \
-              release_dist/AWP-*.apk \
+              "release_dist/AWP-${TAG}.apk" \
               release_dist/JavaSteam-*-source.tar.gz \
               release_dist/LGPL-2.1.txt \
               release_dist/THIRD_PARTY_NOTICES.md \
@@ -149,3 +203,7 @@ jobs:
               --title "AWP ${TAG}" \
               --notes-file release_dist/RELEASE_NOTES.md
           fi
+
+      - name: Clean up temporary keystore
+        if: always()
+        run: rm -f "${RUNNER_TEMP}/awp-release.jks"

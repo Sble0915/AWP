@@ -16,9 +16,32 @@ android {
         versionName = "0.2.11"
     }
 
+    signingConfigs {
+        create("release") {
+            val keystorePath = System.getenv("AWP_KEYSTORE_PATH")
+            val storePass = System.getenv("AWP_KEYSTORE_PASSWORD")
+            val alias = System.getenv("AWP_KEY_ALIAS")
+            val keyPass = System.getenv("AWP_KEY_PASSWORD")
+            if (!keystorePath.isNullOrBlank() &&
+                !storePass.isNullOrBlank() &&
+                !alias.isNullOrBlank() &&
+                !keyPass.isNullOrBlank()
+            ) {
+                storeFile = file(keystorePath)
+                storePassword = storePass
+                keyAlias = alias
+                keyPassword = keyPass
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
+            val releaseSigning = signingConfigs.getByName("release")
+            if (releaseSigning.storeFile != null) {
+                signingConfig = releaseSigning
+            }
         }
     }
 
